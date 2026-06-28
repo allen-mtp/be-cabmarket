@@ -10,9 +10,12 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 
 import { env, corsOrigins, isProd } from './config/env.js';
+import { connectDB } from './config/db.js';
 import routes from './routes/index.js';
 import { notFound } from './middlewares/notFound.middleware.js';
 import { errorMiddleware } from './middlewares/error.middleware.js';
+
+let dbConnected = false;
 
 /**
  * Tạo & cấu hình Express app (không start server).
@@ -21,6 +24,15 @@ import { errorMiddleware } from './middlewares/error.middleware.js';
  */
 export function createApp(): express.Application {
   const app = express();
+
+  // Lazy DB connect on first request (serverless-friendly)
+  app.use(async (_req, _res, next) => {
+    if (!dbConnected) {
+      await connectDB();
+      dbConnected = true;
+    }
+    next();
+  });
 
   // ── Security & parsing middlewares ───────────────────────
   app.set('trust proxy', 1); // behind reverse proxy (nginx/vercel) -> lấy IP thật

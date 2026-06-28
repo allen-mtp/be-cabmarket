@@ -4,7 +4,7 @@
   "description": "Backend API for expense tracking app (Taxi & Market), monthly aggregation.",
   "main": "dist/index.js",
   "engines": {
-    "node": ">=18.0.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -53,7 +53,7 @@
     "prettier": "^3.3.3",
     "supertest": "^7.2.2",
     "tsx": "^4.16.2",
-    "typescript": "^5.5.4",
-    "vitest": "^2.0.4"
+    "vitest": "^2.0.4",
+    "typescript": "^5.5.4"
   }
 }
