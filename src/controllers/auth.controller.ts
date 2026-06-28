@@ -19,7 +19,7 @@ export const authController = {
   login: asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
     const result = await authService.login(req.body as LoginInput);
     setAuthCookie(res, result.token);
-    sendSuccess(res, { user: result.user }, 200);
+    sendSuccess(res, { user: result.user, token: result.token }, 200);
   }),
 
   me: asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {

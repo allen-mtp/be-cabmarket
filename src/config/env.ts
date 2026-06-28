@@ -28,14 +28,16 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse(process.env);
 
-if (!parsed.success) {
-  // In lỗi chi tiết để dev biết biến nào sai, rồi thoát.
-  console.error('❌ Biến môi trường không hợp lệ:');
-  console.error(parsed.error.flatten().fieldErrors);
-  process.exit(1);
-}
-
-export const env = parsed.data;
+export const env = parsed.success
+  ? parsed.data
+  : (() => {
+      console.error('❌ Biến môi trường không hợp lệ:');
+      console.error(parsed.error.flatten().fieldErrors);
+      if (process.env.VERCEL !== '1') {
+        process.exit(1);
+      }
+      return envSchema.parse({}); // fallback to defaults on Vercel
+    })();
 
 export const isProd = env.NODE_ENV === 'production';
 export const isDev = env.NODE_ENV === 'development';
