@@ -81,9 +81,13 @@ export const transactionService = {
   async delete(userId: string, id: string): Promise<void> {
     const deleted = await transactionRepository.deleteByIdForUser(id, userId);
     if (!deleted) {
-      // Không phân biệt "không tồn tại" và "không thuộc user" để tránh leak thông tin.
       throw ApiError.notFound('Không tìm thấy giao dịch');
     }
+  },
+
+  async deleteMany(userId: string, ids: string[]): Promise<{ deleted: number }> {
+    const count = await transactionRepository.deleteManyByIds(ids, userId);
+    return { deleted: count };
   },
 
   /**

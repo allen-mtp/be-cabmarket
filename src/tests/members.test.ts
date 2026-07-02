@@ -95,14 +95,14 @@ describe('Members API', () => {
       const res = await request(app).get('/api/members/balances').set('Cookie', cookie).expect(200);
 
       expect(res.body.success).toBe(true);
-      const balances: Array<{ name: string; owed: number; outstanding: number; paid: boolean }> =
+      const balances: Array<{ name: string; loan: number; lent: number; balance: number }> =
         res.body.data.balances;
 
       expect(balances.length).toBeGreaterThanOrEqual(1);
       const b = balances.find((x) => x.name === 'B');
       expect(b).toBeDefined();
-      expect(b!.owed).toBe(15000);
-      expect(b!.paid).toBe(false);
+      expect(b!.loan).toBe(15000);
+      expect(b!.balance).toBe(-15000);
     });
   });
 
@@ -133,10 +133,10 @@ describe('Members API', () => {
         .send({ name: 'B' })
         .expect(200);
 
-      const balances: Array<{ name: string; paid: boolean }> = res.body.data.balances;
+      const balances: Array<{ name: string; balance: number }> = res.body.data.balances;
       const b = balances.find((x) => x.name === 'B');
       expect(b).toBeDefined();
-      expect(b!.paid).toBe(true);
+      expect(b!.balance).toBe(0);
     });
   });
 
@@ -186,8 +186,8 @@ describe('Members API', () => {
       const items: Array<{ name: string; amount: number }> = res.body.data.items;
       const consumerA = items.find((i: { name: string }) => i.name === 'A');
       expect(consumerA).toBeDefined();
-      // A tham gia 2 giao dịch: taxi 100k/3=33334 + market 50k/2=25000 = 58334
-      expect(consumerA!.amount).toBe(58334);
+      // A tham gia 2 giao dịch: taxi 100k/3=33333.33 + market 50k/2=25000 = 58333.33
+      expect(consumerA!.amount).toBe(58333);
 
       const allTimeItems: Array<{ name: string; amount: number }> = res.body.data.allTimeItems;
       expect(allTimeItems.length).toBeGreaterThanOrEqual(1);

@@ -84,6 +84,12 @@ export const transactionRepository = {
     return TransactionModel.findOneAndDelete({ _id: id, userId }).exec();
   },
 
+  /** Xóa nhiều giao dịch cùng lúc, giới hạn trong userId. */
+  async deleteManyByIds(ids: string[], userId: string): Promise<number> {
+    const result = await TransactionModel.deleteMany({ _id: { $in: ids }, userId }).exec();
+    return result.deletedCount ?? 0;
+  },
+
   /**
    * Lấy gọn tất cả giao dịch của user (chỉ field cần để tính công nợ).
    * Dùng cho tổng hợp tiền mỗi thành viên cần trả.

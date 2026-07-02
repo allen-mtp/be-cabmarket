@@ -6,21 +6,11 @@ export type Category = 'taxi' | 'market';
 /** Buổi đi (chỉ áp dụng cho taxi). */
 export type Session = 'sang' | 'chieu';
 
-/** Một bản ghi đã thanh toán: số tiền 1 thành viên đã được "gạt nợ". */
-export interface ISettlement {
-  name: string;
-  amount: number;
-}
-
 /** Interface cho document User (chứa method comparePassword). */
 export interface IUser {
   email: string;
   password: string;
   name: string;
-  /** Danh sách thành viên hay đi cùng (roster) để chọn nhanh khi chia tiền. */
-  members: string[];
-  /** Số tiền đã đánh dấu "đã trả" cho từng thành viên (theo tên). */
-  settlements: ISettlement[];
   loginAttempts: number;
   lockedUntil: Date | null;
   createdAt: Date;
@@ -47,14 +37,14 @@ export interface SpendingSummary {
 /** Công nợ tổng hợp của 1 thành viên trả về frontend. */
 export interface MemberBalance {
   name: string;
-  /** Tổng tiền người này cần trả (cộng các phần ở những chuyến họ không phải người trả). */
-  owed: number;
+  /** Tổng tiền người này đã trả hộ người khác (= sum của các participants khi mình là payer). */
+  lent: number;
+  /** Tổng tiền người này phải trả cho người khác (= sum khi mình là participant ≠ payer). */
+  loan: number;
   /** Số đã đánh dấu thanh toán. */
   settled: number;
-  /** Còn nợ = max(0, owed - settled). */
-  outstanding: number;
-  /** true khi đã trả hết (owed > 0 và outstanding = 0). */
-  paid: boolean;
+  /** Số dư = lent - loan - settled. Dương = người khác nợ mình, Âm = mình nợ người khác. */
+  balance: number;
 }
 
 export type UserDocument = IUser & Document;

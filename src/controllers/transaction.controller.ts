@@ -50,6 +50,23 @@ export const transactionController = {
     res.status(204).send();
   }),
 
+  removeMany: asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
+    const userId = req.user!.id;
+    const { ids } = req.body as { ids: string[] };
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw ApiError.badRequest('Danh sách ID không hợp lệ');
+    }
+
+    const invalidIds = ids.filter((id) => !mongoose.isValidObjectId(id));
+    if (invalidIds.length > 0) {
+      throw ApiError.badRequest(`ID giao dịch không hợp lệ: ${invalidIds.join(', ')}`);
+    }
+
+    const result = await transactionService.deleteMany(userId, ids);
+    sendSuccess(res, result, 200);
+  }),
+
   dashboard: asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
     const userId = req.user!.id;
     const { month, year } = req.query as unknown as DashboardQuery; // đã validate

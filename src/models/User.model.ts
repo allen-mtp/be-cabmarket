@@ -6,11 +6,11 @@ import type { IUser, UserDocument } from '../types/index.js';
 
 /**
  * User Schema
- * - email: unique, lowercase (đảm bảo đăng nhập không phân biệt hoa/thường).
- * - password: hash bằng bcrypt trước khi lưu (pre-save hook).
- * - method comparePassword để service gọi mà không cần biết chi tiết bcrypt.
+ * - email: unique, lowercase (đăng nhập không phân biệt hoa/thường).
+ * - password: hash bằng bcrypt trước lưu (pre-save hook).
+ * - method comparePassword để service gọi không cần biết chi tiết bcrypt.
  *
- * toJSON transform: loại bỏ password, đổi `_id` -> `id` để khớp contract frontend.
+ * Members và Settlements đã được chuyển sang collection riêng (Member, Settlement).
  */
 const userSchema = new Schema<IUser, Model<IUser>>(
   {
@@ -26,7 +26,6 @@ const userSchema = new Schema<IUser, Model<IUser>>(
       type: String,
       required: true,
       minlength: 6,
-      // `select: false` để mặc định query không trả password — tránh leak.
       select: false,
     },
     name: {
@@ -36,40 +35,20 @@ const userSchema = new Schema<IUser, Model<IUser>>(
       minlength: 2,
       maxlength: 50,
     },
-    // Roster thành viên hay đi cùng — chọn nhanh khi chia tiền taxi / đi chợ.
-    members: {
-      type: [String],
-      default: [],
-    },
-    // Số tiền đã "gạt nợ" cho từng thành viên (đánh dấu đã thanh toán).
-    settlements: {
-      type: [
-        new Schema(
-          {
-            name: { type: String, required: true },
-            amount: { type: Number, default: 0, min: 0 },
-          },
-          { _id: false },
-        ),
-      ],
-      default: [],
-    },
     loginAttempts: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
   },
   {
-    timestamps: true, // tự động thêm createdAt, updatedAt
+    timestamps: true,
     toJSON: {
       virtuals: true,
       versionKey: false,
       transform: (_doc, ret) => {
-        // Ép `ret` về record để gán/xóa field tự do (Mongoose typings chặt,
-        // không cho delete field bắt buộc). Đây là cách chuẩn khi customize toJSON.
         const r = ret as unknown as Record<string, unknown>;
         r.id = String(r._id);
         delete r._id;
         delete r.__v;
-        delete r.password; // double-safety, dù đã select:false
+        delete r.password;
         delete r.loginAttempts;
         delete r.lockedUntil;
         return r;
@@ -78,10 +57,6 @@ const userSchema = new Schema<IUser, Model<IUser>>(
   },
 );
 
-/**
- * Hash password trước khi save. Chỉ hash khi field bị thay đổi (isModified)
- * để tránh hash lại khi update các field khác.
- */
 userSchema.pre('save', async function (this: UserDocument, next) {
   if (!this.isModified('password')) return next();
   try {
@@ -93,14 +68,10 @@ userSchema.pre('save', async function (this: UserDocument, next) {
   }
 });
 
-/**
- * So sánh password plain-text với hash đã lưu. Dùng cho login.
- */
 userSchema.methods.comparePassword = async function (
   this: UserDocument,
   candidate: string,
 ): Promise<boolean> {
-  // Nếu password chưa được select, phải query lại để có field này.
   if (!this.password) return false;
   return bcrypt.compare(candidate, this.password);
 };

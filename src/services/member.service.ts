@@ -1,4 +1,5 @@
-import { userRepository } from '../repositories/user.repository.js';
+import { memberRepository } from '../repositories/member.repository.js';
+import { settlementRepository } from '../repositories/settlement.repository.js';
 import { transactionRepository } from '../repositories/transaction.repository.js';
 import { currentMonthYear, getMonthRange } from '../utils/date.js';
 import type { UpdateMembersInput } from '../schemas/member.schema.js';
@@ -11,12 +12,10 @@ import type { MemberBalance, SpendingSummary } from '../types/index.js';
  */
 export const memberService = {
   async list(userId: string): Promise<string[]> {
-    return userRepository.getMembers(userId);
+    return memberRepository.getNames(userId);
   },
 
   async update(userId: string, input: UpdateMembersInput): Promise<string[]> {
-    // Chuẩn hoá: trim, bỏ rỗng, loại trùng (không phân biệt hoa/thường,
-    // giữ lại bản viết đầu tiên người dùng nhập).
     const seen = new Set<string>();
     const cleaned: string[] = [];
     for (const raw of input.members) {
@@ -27,39 +26,49 @@ export const memberService = {
       seen.add(key);
       cleaned.push(name);
     }
-    return userRepository.updateMembers(userId, cleaned);
+    return memberRepository.setNames(userId, cleaned);
   },
 
   /** Tổng hợp công nợ của tất cả thành viên trong roster. */
   async getBalances(userId: string): Promise<MemberBalance[]> {
-    const [members, settlements, owedMap] = await Promise.all([
-      userRepository.getMembers(userId),
-      userRepository.getSettlements(userId),
-      computeOwedByMember(userId),
+    const [members, settlements, balanceMap] = await Promise.all([
+      memberRepository.getNames(userId),
+      settlementRepository.getAll(userId),
+      computeBalances(userId),
     ]);
 
     const settledMap = new Map(settlements.map((s) => [s.name, s.amount]));
 
-    // Hiển thị mọi thành viên trong roster, kèm cả người có tên trong giao dịch
-    // nhưng đã bị xoá khỏi roster (để không "mất nợ").
     const names = new Set<string>(members);
-    for (const name of owedMap.keys()) names.add(name);
+    for (const name of balanceMap.keys()) names.add(name);
 
-    const balances: MemberBalance[] = [...names].map((name) => {
-      const owed = owedMap.get(name) ?? 0;
-      const settled = settledMap.get(name) ?? 0;
-      const outstanding = Math.max(0, owed - settled);
-      return {
-        name,
-        owed,
-        settled: Math.min(settled, owed),
-        outstanding,
-        paid: owed > 0 && outstanding === 0,
-      };
-    });
+    const raw: Array<{ name: string; lent: number; loan: number; settled: number }> =
+      [...names].map((name) => {
+        const b = balanceMap.get(name);
+        return {
+          name,
+          lent: b?.lent ?? 0,
+          loan: b?.loan ?? 0,
+          settled: settledMap.get(name) ?? 0,
+        };
+      });
 
-    // Sắp xếp: còn nợ nhiều nhất lên đầu, rồi theo tên.
-    balances.sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name, 'vi'));
+    const totalSettled = raw.reduce((s, r) => s + r.settled, 0);
+    if (totalSettled > 0) {
+      const totalLent = raw.reduce((s, r) => s + r.lent, 0);
+      for (const r of raw) {
+        if (r.lent > 0 && totalLent > 0) {
+          const share = totalSettled * (r.lent / totalLent);
+          r.lent = Math.max(0, r.lent - share);
+        }
+      }
+    }
+
+    const balances: MemberBalance[] = raw.map((r) => ({
+      ...r,
+      balance: r.lent - r.loan + r.settled,
+    }));
+    balances.sort((a, b) => a.balance - b.balance || a.name.localeCompare(b.name, 'vi'));
     return balances;
   },
 
@@ -68,9 +77,10 @@ export const memberService = {
    * (settled = owed hiện tại). Không hỗ trợ hoàn tác.
    */
   async markPaid(userId: string, name: string): Promise<MemberBalance[]> {
-    const owedMap = await computeOwedByMember(userId);
-    const owed = owedMap.get(name) ?? 0;
-    await userRepository.setSettlement(userId, name, owed);
+    const map = await computeBalances(userId);
+    const b = map.get(name);
+    const owed = b ? b.loan : 0;
+    await settlementRepository.set(userId, name, owed);
     return this.getBalances(userId);
   },
 
@@ -147,26 +157,36 @@ function buildSpendingMap(txs: { amount: number; participants: string[] }[]): Ma
 }
 
 /**
- * Tính tổng tiền mỗi thành viên CẦN TRẢ qua tất cả giao dịch.
- * Chỉ cộng phần của người đi mà KHÔNG phải người trả ở chuyến đó.
+ * Tính lent và loan cho tất cả thành viên.
+ * lent  = tổng phần của người khác trong các chuyến mình là payer.
+ * loan  = tổng phần của mình trong các chuyến mình không phải payer.
  */
-async function computeOwedByMember(userId: string): Promise<Map<string, number>> {
+interface BalanceEntry {
+  lent: number;
+  loan: number;
+}
+
+async function computeBalances(userId: string): Promise<Map<string, BalanceEntry>> {
   const txs = await transactionRepository.findAllForBalances(userId);
-  const owed = new Map<string, number>();
+  const map = new Map<string, BalanceEntry>();
 
   for (const tx of txs) {
     const shares = splitShares(tx.amount, tx.participants ?? []);
     for (const s of shares) {
-      if (s.name === tx.payer) continue; // người trả không tự nợ
-      owed.set(s.name, (owed.get(s.name) ?? 0) + s.amount);
+      const entry = map.get(s.name) ?? { lent: 0, loan: 0 };
+      if (s.name === tx.payer) {
+        entry.lent += tx.amount - s.amount;
+      } else {
+        entry.loan += s.amount;
+      }
+      map.set(s.name, entry);
     }
   }
-  return owed;
+  return map;
 }
 
 /**
- * Chia số tiền đều cho người đi, rải phần dư (+1) cho những người đầu danh sách
- * để tổng các phần đúng bằng số tiền. Khớp logic hiển thị ở frontend.
+ * Chia số tiền đều cho người đi, bỏ phần dư (không rải cho ai).
  */
 function splitShares(amount: number, participants: string[]): { name: string; amount: number }[] {
   const people = participants.filter((p) => p && p.trim());
@@ -174,11 +194,5 @@ function splitShares(amount: number, participants: string[]): { name: string; am
   if (n === 0 || amount <= 0) return [];
 
   const base = Math.floor(amount / n);
-  let remainder = amount - base * n;
-
-  return people.map((name) => {
-    const extra = remainder > 0 ? 1 : 0;
-    if (remainder > 0) remainder -= 1;
-    return { name, amount: base + extra };
-  });
+  return people.map((name) => ({ name, amount: base }));
 }

@@ -26,6 +26,7 @@ router.get('/dashboard', validateQuery(dashboardQuerySchema), transactionControl
 router.get('/', validateQuery(listTransactionsQuerySchema), transactionController.list);
 router.post('/', validate(createTransactionSchema), transactionController.create);
 router.put('/:id', validate(createTransactionSchema), transactionController.update);
+router.delete('/batch', transactionController.removeMany);
 router.delete('/:id', transactionController.remove);
 
 export default router;
