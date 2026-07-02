@@ -1,6 +1,5 @@
-import type { Model } from 'mongoose';
+import type { Document, Model, Types } from 'mongoose';
 import { Schema, model } from 'mongoose';
-import type { Types } from 'mongoose';
 
 export interface ISettlementDoc {
   userId: Types.ObjectId;
